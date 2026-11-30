@@ -17,6 +17,7 @@ interface Props {
   onSelect: (task: Task) => void
   onToggleDone: (task: Task) => void
   onToggleImportant: (task: Task) => void
+  onContextMenu: (task: Task, event: React.MouseEvent) => void
   onRenameList: () => void
   onDeleteList: () => void
 }
@@ -35,6 +36,7 @@ export function TaskList({
   onSelect,
   onToggleDone,
   onToggleImportant,
+  onContextMenu,
   onRenameList,
   onDeleteList,
 }: Props) {
@@ -108,6 +110,10 @@ export function TaskList({
                 onSelect={() => onSelect(task)}
                 onToggleDone={() => onToggleDone(task)}
                 onToggleImportant={() => onToggleImportant(task)}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  onContextMenu(task, event)
+                }}
               />
             ))}
           </ul>
@@ -129,6 +135,10 @@ export function TaskList({
                     onSelect={() => onSelect(task)}
                     onToggleDone={() => onToggleDone(task)}
                     onToggleImportant={() => onToggleImportant(task)}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      onContextMenu(task, event)
+                    }}
                   />
                 ))}
               </ul>

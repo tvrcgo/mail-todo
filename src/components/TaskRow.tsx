@@ -9,13 +9,22 @@ interface Props {
   onSelect: () => void
   onToggleDone: () => void
   onToggleImportant: () => void
+  onContextMenu: (event: React.MouseEvent) => void
 }
 
-export function TaskRow({ task, today, selected, onSelect, onToggleDone, onToggleImportant }: Props) {
+export function TaskRow({
+  task,
+  today,
+  selected,
+  onSelect,
+  onToggleDone,
+  onToggleImportant,
+  onContextMenu,
+}: Props) {
   const overdue = isOverdue(task, today)
 
   return (
-    <li className={`task-row ${selected ? 'task-row--selected' : ''}`} onClick={onSelect}>
+    <li className={`task-row ${selected ? 'task-row--selected' : ''}`} onClick={onSelect} onContextMenu={onContextMenu}>
       <button
         className={`task-row__check ${task.done ? 'task-row__check--done' : ''}`}
         title={task.done ? '标为未完成' : '标为完成'}

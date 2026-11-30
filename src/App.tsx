@@ -6,6 +6,7 @@ import { Onboarding } from './components/Onboarding'
 import { QuickAdd } from './components/QuickAdd'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
+import { TaskContextMenu } from './components/TaskContextMenu'
 import { TaskDetail } from './components/TaskDetail'
 import { TaskList } from './components/TaskList'
 import { useMailbox } from './hooks/useMailbox'
@@ -21,6 +22,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [busy, setBusy] = useState(false)
   const [creatingList, setCreatingList] = useState(false)
+  const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null)
   const [renamingList, setRenamingList] = useState(false)
   const [deletingList, setDeletingList] = useState(false)
   const sidebar = useResizable('todo.sidebarWidth', 260, 200, 420)
@@ -82,6 +84,13 @@ export default function App() {
 
   const toggleImportant = (task: Task) => {
     void act(window.todo.setImportant({ taskId: task.id, important: !task.important }))
+  }
+
+  const closeMenu = () => setMenu(null)
+
+  const menuAction = (run: () => void) => {
+    run()
+    closeMenu()
   }
 
   const addTask = (title: string, due: string | null) => {
@@ -169,10 +178,11 @@ export default function App() {
           onSelect={(task) => setSelectedId(task.id)}
           onToggleDone={toggleDone}
           onToggleImportant={toggleImportant}
+          onContextMenu={(task, event) => setMenu({ task, x: event.clientX, y: event.clientY })}
           canManageList={currentListPath !== null && currentListPath !== inboxPath}
           onRenameList={() => setRenamingList(true)}
           onDeleteList={() => setDeletingList(true)}
-          quickAdd={<QuickAdd placeholder={`在「${viewTitle(view, currentListName)}」中添加任务`} onAdd={addTask} />}
+          quickAdd={<QuickAdd placeholder="添加任务" onAdd={addTask} />}
         />
 
         {selectedTask ? (
@@ -201,6 +211,27 @@ export default function App() {
           </div>
         ) : null}
       </div>
+
+      {menu ? (
+        <TaskContextMenu
+          task={menu.task}
+          x={menu.x}
+          y={menu.y}
+          inboxPath={inboxPath}
+          lists={lists}
+          onClose={closeMenu}
+          onAddToday={() => menuAction(() => void act(window.todo.updateTask({ taskId: menu.task.id, patch: { due: today } })))}
+          onAddImportant={() => menuAction(() => void act(window.todo.setImportant({ taskId: menu.task.id, important: true })))}
+          onPickDate={(due) => menuAction(() => void act(window.todo.updateTask({ taskId: menu.task.id, patch: { due } })))}
+          onMove={(listPath) => menuAction(() => void act(window.todo.moveTask({ taskId: menu.task.id, listPath })))}
+          onDelete={() =>
+            menuAction(() => {
+              void act(window.todo.deleteTask({ taskId: menu.task.id }))
+              if (selectedId === menu.task.id) setSelectedId(null)
+            })
+          }
+        />
+      ) : null}
 
       {showSettings ? (
         <SettingsDialog

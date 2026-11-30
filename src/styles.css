@@ -114,6 +114,7 @@ select {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
+  margin: 8px 0 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -190,7 +191,7 @@ select {
 }
 
 .nav-item--active {
-  background: var(--surface);
+  background: rgba(0, 0, 0, 0.06);
 }
 
 .nav-item__icon {
@@ -245,6 +246,99 @@ select {
 
 .icon-button--accent {
   color: var(--accent);
+}
+
+/* ---------- 右键菜单 ---------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 176px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+}
+
+.context-menu__item:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.context-menu__item:disabled {
+  color: var(--text-soft);
+  background: none;
+  cursor: default;
+}
+
+.context-menu__item--danger {
+  color: var(--danger);
+}
+
+.context-menu__item svg {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+.context-menu__row {
+  position: relative;
+}
+
+.context-menu__item--submenu {
+  width: 100%;
+}
+
+.context-menu__arrow {
+  margin-left: auto;
+  color: var(--text-soft);
+  line-height: 1;
+}
+
+.context-menu__submenu {
+  position: absolute;
+  /* 面板有 4px 内边距 + 1px 边框，加回来才能正好贴住一级菜单的右边界 */
+  left: calc(100% + 5px);
+  top: 0;
+  min-width: 160px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+}
+
+.context-menu__date {
+  margin: 2px 8px 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  outline: none;
+}
+
+.context-menu__divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
 }
 
 /* ---------- 分隔条 ---------- */
@@ -332,18 +426,13 @@ body.is-resizing {
   font-size: 12px;
 }
 
-.quick-add__due {
-  font-size: 12px;
-  color: var(--accent);
-}
-
 .task-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .task-row {
@@ -374,6 +463,10 @@ body.is-resizing {
   place-items: center;
   color: transparent;
   flex: 0 0 auto;
+}
+
+.task-row__check svg {
+  stroke-width: 2.4;
 }
 
 .task-row__check:hover {
@@ -444,6 +537,9 @@ body.is-resizing {
 
 .completed {
   margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .completed__toggle {
@@ -451,6 +547,7 @@ body.is-resizing {
   color: var(--text-soft);
   padding: 6px 12px;
   border-radius: var(--radius);
+  align-self: flex-start;
 }
 
 .completed__toggle:hover {
@@ -535,6 +632,7 @@ body.is-resizing {
   font-size: 18px;
   font-weight: 600;
   padding: 4px 0;
+  margin: 8px 0;
   border-bottom: 1px solid transparent;
 }
 
