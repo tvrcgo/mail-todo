@@ -1,4 +1,4 @@
-name: 打包发布
+name: build
 
 on:
   push:
@@ -85,7 +85,7 @@ jobs:
           retention-days: 14
 
   release:
-    name: 发布预发布版
+    name: release
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     needs: [build-win, build-mac]
     runs-on: ubuntu-latest

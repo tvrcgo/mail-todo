@@ -46,7 +46,7 @@ npm run dist:mac  # 打包 macOS 的 arm64 与 x64 dmg（需在 macOS 上执行�
 安装包由 GitHub Actions 产出：
 
 - 推送到 `dev` 分支：构建 Windows 与 macOS 包，作为 Actions artifact 保留 14 天。
-- 在 `master` 上手动运行「打包发布」：构建同样的产物并创建**预发布**，验证后在仓库页面转为正式版。
+- 在 `master` 上手动运行 `build` 工作流：构建同样的产物并创建**预发布**，验证后在仓库页面转为正式版。
 
 版本号格式 `major.yyMM.build_id`，`yyMM` 按东八区计算，`build_id` 是流水线运行序号；dev 包 major 固定为 `0`，发布包取 `package.json` 的 major。产物未签名也未公证，首次打开需要手动放行（见 Release 说明）。
 
