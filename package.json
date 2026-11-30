@@ -1,7 +1,7 @@
 {
   "name": "todo",
   "productName": "Todo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "以邮箱为后端的待办应用",
   "main": "dist-electron/electron/main.js",
   "license": "MIT",
@@ -13,7 +13,9 @@
     "build:renderer": "vite build",
     "build": "npm run build:main && npm run build:renderer",
     "postinstall": "node scripts/patch-dev-icon.mjs || exit 0",
-    "dist": "npm run build && electron-builder --win nsis",
+    "dist": "npm run dist:win",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
   },
@@ -56,7 +58,25 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     }
   }
 }

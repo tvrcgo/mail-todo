@@ -33,12 +33,22 @@
 
 ```bash
 npm install
-npm run dev      # 开发模式（Vite 热更新 + Electron）
-npm run build    # 编译主进程与渲染层
-npm run dist     # 打包 Windows 安装包（输出到 release/）
+npm run dev       # 开发模式（Vite 热更新 + Electron）
+npm run build     # 编译主进程与渲染层
+npm run dist:win  # 打包 Windows 安装包（输出到 release/）
+npm run dist:mac  # 打包 macOS 的 arm64 与 x64 dmg（需在 macOS 上执行）
 ```
 
 首次启动会进入引导页，填入邮箱与服务商授权码即可。**建议使用一个专用邮箱**：收件箱会成为顶部「任务」列表，邮箱中所有以 `Todo-` 开头的文件夹都会成为列表区里的自建列表。因此收件箱里的每一封邮件都会被当成一条待办——用专用邮箱就不会被日常邮件干扰。
+
+### 自动打包
+
+安装包由 GitHub Actions 产出：
+
+- 推送到 `dev` 分支：构建 Windows 与 macOS 包，作为 Actions artifact 保留 14 天。
+- 在 `master` 上手动运行「打包发布」：构建同样的产物并创建**预发布**，验证后在仓库页面转为正式版。
+
+版本号格式 `major.yyMM.build_id`，`yyMM` 按东八区计算，`build_id` 是流水线运行序号；dev 包 major 固定为 `0`，发布包取 `package.json` 的 major。产物未签名也未公证，首次打开需要手动放行（见 Release 说明）。
 
 ### 支持的邮箱
 

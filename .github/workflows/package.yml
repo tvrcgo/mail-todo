@@ -1,0 +1,117 @@
+name: 打包发布
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  build-win:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      CI_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 计算版本号
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node scripts/ci-version.mjs)
+          npm pkg set version="$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --win
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: release/*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  build-mac:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      CI_RELEASE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 计算版本号
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION=$(node scripts/ci-version.mjs)
+          npm pkg set version="$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --mac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: release/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: 发布预发布版
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs: [build-win, build-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          pattern: "*"
+          merge-multiple: true
+      - name: 创建预发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build-win.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "tag $TAG 已存在，终止发布" >&2
+            exit 1
+          fi
+          gh release create "$TAG" assets/* \
+            --title "Todo $VERSION" \
+            --prerelease \
+            --notes-file .github/release-notes.md

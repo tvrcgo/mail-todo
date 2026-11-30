@@ -12,6 +12,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, linkSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 
+// 只服务 Windows 开发版，其它平台的 electron 包里没有 electron.exe
+if (process.platform !== 'win32') {
+  process.exit(0)
+}
+
 const DEV_ALIAS = 'electron-todo.exe'
 const root = path.resolve(import.meta.dirname, '..')
 const electronExe = path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
