@@ -14,8 +14,8 @@
     "build": "npm run build:main && npm run build:renderer",
     "postinstall": "node scripts/patch-dev-icon.mjs || exit 0",
     "dist": "npm run dist:win",
-    "dist:win": "npm run build && electron-builder --win",
-    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit"
   },

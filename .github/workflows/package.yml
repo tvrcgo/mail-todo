@@ -39,8 +39,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - run: npx electron-builder --win
+      - run: npm run dist:win
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -74,8 +73,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
-      - run: npx electron-builder --mac
+      - run: npm run dist:mac
       - uses: actions/upload-artifact@v7
         with:
           name: mac
