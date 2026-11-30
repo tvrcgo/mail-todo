@@ -5,7 +5,7 @@ import type { AccountSettings } from '../config'
 import { Connection } from './connection'
 import { MailError, toMailError } from './errors'
 import { createList, deleteList, findTrash, listFolders, renameList } from './folders'
-import { buildMessage, groupByTaskId, parseFlags, parseTask } from './mapping'
+import { buildMessage, groupByTaskId, parseFlags, parseTask, staleCopies } from './mapping'
 import { emptySnapshot, readSnapshot, writeSnapshot } from './snapshot'
 import {
   appendTask,
@@ -14,6 +14,7 @@ import {
   fetchBody,
   fetchFlags,
   fetchRows,
+  moveTask as moveMail,
   setTaskFlags,
   withFolder,
 } from './store'
@@ -173,10 +174,7 @@ export class Mailbox {
     const { uidValidity, uidNext } = await currentUidState(client, folder)
 
     if (!previous || previous.uidValidity !== uidValidity) {
-      const rows = await withFolder(client, folder, () => fetchRows(client, folder))
-      const tasks = rows.map(parseTask).filter((task): task is Task => task !== null)
-      this.snapshot.folders[folder] = { uidValidity, uidNext, tasks }
-      return tasks
+      return this.fullSync(client, folder, uidValidity, uidNext)
     }
 
     const fresh: Task[] = []
@@ -186,13 +184,41 @@ export class Mailbox {
     }
 
     const flags = await withFolder(client, folder, () => fetchFlags(client, folder))
+    // 邮件总数与快照对不上，说明有快照之外的变更（如编辑中断留下的副本），全量重读
+    if (previous.messageCount !== flags.size) {
+      return this.fullSync(client, folder, uidValidity, uidNext)
+    }
+
     const merged = previous.tasks
       .filter((task) => flags.has(task.uid))
       .map((task) => ({ ...task, ...parseFlags(flags.get(task.uid) ?? []) }))
     merged.push(...fresh)
 
-    this.snapshot.folders[folder] = { uidValidity, uidNext, tasks: merged }
-    return merged
+    const cleaned = await this.dropStaleCopies(client, folder, merged)
+    this.snapshot.folders[folder] = { uidValidity, uidNext, messageCount: flags.size, tasks: cleaned }
+    return cleaned
+  }
+
+  private async fullSync(client: ImapFlow, folder: string, uidValidity: string, uidNext: number): Promise<Task[]> {
+    const rows = await withFolder(client, folder, () => fetchRows(client, folder))
+    const parsed = rows.map(parseTask).filter((task): task is Task => task !== null)
+    const cleaned = await this.dropStaleCopies(client, folder, parsed)
+    const removed = parsed.length - cleaned.length
+    this.snapshot.folders[folder] = { uidValidity, uidNext, messageCount: rows.length - removed, tasks: cleaned }
+    return cleaned
+  }
+
+  /** 同一 X-Todo-Id 只保留 Rev 最大的版本，其余副本从服务端删除（编辑中断留下的残留） */
+  private async dropStaleCopies(client: ImapFlow, folder: string, tasks: Task[]): Promise<Task[]> {
+    const stale = staleCopies(tasks)
+    if (stale.length === 0) return tasks
+
+    await withFolder(client, folder, async () => {
+      for (const task of stale) await deleteMail(client, folder, task.uid, null)
+    })
+
+    const dropped = new Set(stale.map((task) => task.uid))
+    return tasks.filter((task) => !dropped.has(task.uid))
   }
 
 
@@ -352,6 +378,25 @@ export class Mailbox {
 
   async addList(name: string): Promise<void> {
     await this.connection.run((client) => createList(client, name))
+    await this.refresh()
+  }
+
+  async moveTask(task: Task, targetPath: string): Promise<void> {
+    if (task.folder === targetPath) return
+
+    const uid = await this.connection.run((client) =>
+      withFolder(client, task.folder, () => moveMail(client, task.uid, targetPath)),
+    )
+
+    this.forgetTask(task.folder, task.uid)
+    if (typeof uid === 'number') {
+      this.upsertTask(targetPath, { ...task, folder: targetPath, uid })
+    } else {
+      // 拿不到新 UID 就让目标文件夹下次全量拉取，避免本地 UID 错位
+      delete this.snapshot.folders[targetPath]
+    }
+    this.publish()
+    await writeSnapshot(this.snapshot)
     await this.refresh()
   }
 

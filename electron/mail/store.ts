@@ -78,6 +78,14 @@ export async function setTaskFlags(
   else await client.messageFlagsRemove(target, flags, { uid: true })
 }
 
+/** 163 没有 MOVE，搬运用 COPY + 删除源；返回新 UID（服务端支持 COPYUID 时） */
+export async function moveTask(client: ImapFlow, uid: number, targetPath: string): Promise<number | null> {
+  const moved = await client.messageCopy({ uid: String(uid) }, targetPath, { uid: true })
+  await client.messageDelete({ uid: String(uid) }, { uid: true })
+  const newUid = moved ? moved.uidMap?.get(uid) : undefined
+  return typeof newUid === 'number' ? newUid : null
+}
+
 export async function deleteTask(client: ImapFlow, folder: string, uid: number, trashPath: string | null): Promise<void> {
   const target = { uid: String(uid) }
   if (trashPath && trashPath !== folder) {

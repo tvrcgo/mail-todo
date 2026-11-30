@@ -40,6 +40,8 @@ export interface Settings {
 export interface FolderSnapshot {
   uidValidity: string
   uidNext: number
+  /** 文件夹内的邮件总数，用于判断快照之外是否有变更 */
+  messageCount?: number
   tasks: Task[]
 }
 

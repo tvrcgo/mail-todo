@@ -37,6 +37,19 @@ export function parseTask(row: RawRow): Task | null {
   }
 }
 
+/** 同一 X-Todo-Id 只保留 Rev 最大的版本，返回需要删除的副本 */
+export function staleCopies(tasks: Task[]): Task[] {
+  const grouped = new Map<string, Task[]>()
+  for (const task of tasks) {
+    const group = grouped.get(task.id)
+    if (group) group.push(task)
+    else grouped.set(task.id, [task])
+  }
+  return [...grouped.values()]
+    .filter((group) => group.length > 1)
+    .flatMap((group) => [...group].sort((a, b) => b.rev - a.rev).slice(1))
+}
+
 export function groupByTaskId(tasks: Task[]): { tasks: Task[]; stale: Task[] } {
   const latest = new Map<string, Task>()
   const stale: Task[] = []

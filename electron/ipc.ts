@@ -132,6 +132,14 @@ export function registerIpc(mailbox: Mailbox, onSettingsChanged: (settings: Sett
     }),
   )
 
+  ipcMain.handle(IPC.moveTask, (_event, raw: unknown) =>
+    wrap(async () => {
+      const input = taskIdSchema.extend({ listPath: z.string().min(1) }).parse(raw)
+      await mailbox.moveTask(mailbox.findTask(input.taskId), input.listPath)
+      return mailbox.getState()
+    }),
+  )
+
   ipcMain.handle(IPC.deleteTask, (_event, raw: unknown) =>
     wrap(async () => {
       const input = taskIdSchema.parse(raw)

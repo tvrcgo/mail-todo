@@ -23,6 +23,7 @@ export interface TodoApi {
   updateTask(input: { taskId: string; patch: { title?: string; notes?: string; due?: string | null } }): Promise<Result<MailboxState>>
   setDone(input: { taskId: string; done: boolean }): Promise<Result<MailboxState>>
   setImportant(input: { taskId: string; important: boolean }): Promise<Result<MailboxState>>
+  moveTask(input: { taskId: string; listPath: string }): Promise<Result<MailboxState>>
   deleteTask(input: { taskId: string }): Promise<Result<MailboxState>>
   loadNotes(input: { taskId: string }): Promise<Result<string>>
   createList(input: { name: string }): Promise<Result<MailboxState>>
@@ -43,6 +44,7 @@ const api: TodoApi = {
   updateTask: (input) => invoke<MailboxState>(IPC.updateTask, input),
   setDone: (input) => invoke<MailboxState>(IPC.setDone, input),
   setImportant: (input) => invoke<MailboxState>(IPC.setImportant, input),
+  moveTask: (input) => invoke<MailboxState>(IPC.moveTask, input),
   deleteTask: (input) => invoke<MailboxState>(IPC.deleteTask, input),
   loadNotes: (input) => invoke<string>(IPC.loadNotes, input),
   createList: (input) => invoke<MailboxState>(IPC.createList, input),

@@ -23,6 +23,7 @@ export const IPC = {
   updateTask: 'todo:update',
   setDone: 'todo:set-done',
   setImportant: 'todo:set-important',
+  moveTask: 'todo:move',
   deleteTask: 'todo:delete',
   loadNotes: 'todo:notes',
   createList: 'lists:create',
