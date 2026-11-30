@@ -36,6 +36,11 @@ const clickNav = (label) =>
   })()`)
 
 const clickList = async (name) => {
+  // 列表创建后状态先到、DOM 后到，先等侧栏出现该项再点
+  await waitFor(
+    async () => q(`[...document.querySelectorAll('.sidebar__lists .nav-item')].some(b => b.textContent.includes(${JSON.stringify(name)}))`),
+    { label: `侧栏出现列表 ${name}`, timeout: 20000 },
+  )
   const clicked = await q(`(() => {
     const item = [...document.querySelectorAll('.sidebar__lists .nav-item')].find(b => b.textContent.includes('${name}'))
     if (!item) return false
@@ -53,6 +58,8 @@ async function openListMenu() {
 
 // 用例会产生若干固定标题的任务，按标题全删，保证可重复运行
 const FIXTURE_TITLES = [
+  '周会纪要',
+  '补交报销',
   '今天新建的',
   '今天手选日期的',
   '重要新建的',
@@ -73,6 +80,33 @@ async function deleteFixtures() {
       { label: '清理同名用例任务', timeout: 60000 },
     )
   }
+}
+
+async function openRowMenu(title) {
+  const box = JSON.parse(
+    await q(`(() => {
+      const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes(${JSON.stringify(title)}))
+      if (!row) return 'null'
+      const b = row.getBoundingClientRect()
+      return JSON.stringify({ x: Math.round(b.left + 60), y: Math.round(b.top + b.height / 2) })
+    })()`),
+  )
+  if (box === null) throw new Error(`找不到任务行：${title}`)
+  await q(`(() => {
+    const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes(${JSON.stringify(title)}))
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: ${box.x}, clientY: ${box.y} }))
+  })()`)
+  await waitFor(async () => q(`!!document.querySelector('.context-menu')`), { label: '右键菜单出现', timeout: 10000 })
+}
+
+const clickMenuItem = async (text) => {
+  const clicked = await q(`(() => {
+    const item = [...document.querySelectorAll('.context-menu__item')].find(b => b.textContent.trim().includes(${JSON.stringify(text)}))
+    if (!item) return false
+    item.click()
+    return true
+  })()`)
+  if (!clicked) throw new Error(`菜单里找不到：${text}`)
 }
 
 async function setSearch(text) {
@@ -305,10 +339,6 @@ try {
     { label: '改名用列表创建', timeout: 40000 },
   )
 
-  await waitFor(async () => q(`[...document.querySelectorAll('.sidebar__lists .nav-item')].some(b => b.textContent.includes('改名前'))`), {
-    label: '侧栏出现改名前',
-    timeout: 20000,
-  })
   await clickList('改名前')
   await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '改名前'`), { label: '进入改名前列表' })
   await addTask('重命名要保留的任务')
@@ -462,6 +492,261 @@ try {
   if (shell.titleDrag !== 'drag') throw new Error(`标题栏不可拖拽：${shell.titleDrag}`)
   step('侧栏与标题栏结构', `首元素 ${shell.firstChild}，标题栏「${shell.titleName}」可拖拽`)
 
+  // ---------- 右键菜单 ----------
+  await clickList('工作')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '工作'`), { label: '回到工作列表' })
+  const menuTarget = await q(`document.querySelector('.task-row__title')?.textContent ?? null`)
+
+  await openRowMenu(menuTarget)
+  const menuItems = JSON.parse(
+    await q(`JSON.stringify([...document.querySelectorAll('.context-menu > .context-menu__item, .context-menu__row > .context-menu__item')].map(b => b.textContent.trim().replace(/\s*›$/, '')))`),
+  )
+  const expectedItems = ['添加到「今天」', '添加到「重要」', '选择日期', '移动到列表', '删除任务']
+  if (JSON.stringify(menuItems) !== JSON.stringify(expectedItems)) {
+    throw new Error(`菜单项不符：${JSON.stringify(menuItems)}`)
+  }
+  step('右键菜单五项', menuItems.join(' / '))
+
+  // 悬停「移动到列表」展开二级菜单
+  const hoverTarget = JSON.parse(
+    await q(`(() => {
+      const item = [...document.querySelectorAll('.context-menu__item')].find(b => b.textContent.includes('移动到列表'))
+      const b = item.getBoundingClientRect()
+      return JSON.stringify({ x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) })
+    })()`),
+  )
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverTarget.x, y: hoverTarget.y, button: 'none' })
+  await waitFor(async () => q(`!!document.querySelector('.context-menu__submenu')`), { label: '悬停展开二级菜单', timeout: 10000 })
+  const submenuInfo = JSON.parse(
+    await q(`(() => {
+      const sub = document.querySelector('.context-menu__submenu')
+      const panel = document.querySelector('.context-menu').getBoundingClientRect()
+      const box = sub.getBoundingClientRect()
+      return JSON.stringify({
+        names: [...sub.querySelectorAll('.context-menu__item')].map(b => b.textContent.trim()),
+        gap: Math.round(box.left - panel.right),
+      })
+    })()`),
+  )
+  if (submenuInfo.names.length === 0) throw new Error('二级菜单为空')
+  // 二级菜单左边界贴着一级菜单右边界：不留缝也不重叠
+  if (submenuInfo.gap !== 0) throw new Error(`二级菜单与一级菜单间距异常：${submenuInfo.gap}`)
+  step('悬停展开二级菜单', `${submenuInfo.names.join(' / ')}（贴合间距 ${submenuInfo.gap}px）`)
+
+  // 有二级菜单时右侧显示箭头
+  const moveArrow = await q(`(() => {
+    const item = [...document.querySelectorAll('.context-menu__item')].find(b => b.textContent.includes('移动到列表'))
+    return !!(item && item.querySelector('.context-menu__arrow'))
+  })()`)
+  if (!moveArrow) throw new Error('「移动到列表」缺少子菜单箭头')
+  step('二级菜单箭头', '移动到列表 ›')
+
+  // 指针从一级菜单缓慢移向二级菜单时，中途停顿也不应收起
+  const gapX = await q(`Math.round(document.querySelector('.context-menu').getBoundingClientRect().right) + 2`)
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gapX, y: hoverTarget.y, button: 'none' })
+  await wait(160)
+  if (!(await q(`!!document.querySelector('.context-menu__submenu')`))) {
+    throw new Error('指针经过两菜单间隙时二级菜单被收起')
+  }
+  const subBox = JSON.parse(
+    await q(`(() => {
+      const box = document.querySelector('.context-menu__submenu')?.getBoundingClientRect()
+      return box ? JSON.stringify({ x: Math.round(box.left + 40), y: Math.round(box.top + 18) }) : 'null'
+    })()`),
+  )
+  if (subBox !== null) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: subBox.x, y: subBox.y, button: 'none' })
+    await wait(300)
+    if (!(await q(`!!document.querySelector('.context-menu__submenu')`))) {
+      throw new Error('指针进入二级菜单后菜单被收起')
+    }
+  }
+  step('慢速移动不收起二级菜单', '经过间隙 160ms 仍保持展开')
+
+  // 点外部关闭
+  await q(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`)
+  await waitFor(async () => !(await q(`!!document.querySelector('.context-menu')`)), { label: '点外部关闭菜单' })
+  step('点外部关闭菜单')
+
+  // 添加到「今天」
+  await openRowMenu(menuTarget)
+  await clickMenuItem('添加到「今天」')
+  const addedToday = await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === menuTarget)
+      return task && task.due === today ? task : null
+    },
+    { label: '右键添加到今天', timeout: 20000 },
+  )
+  step('右键添加到「今天」', `due=${addedToday.due}`)
+
+  // 添加到「重要」
+  await openRowMenu(menuTarget)
+  await clickMenuItem('添加到「重要」')
+  const addedImportant = await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === menuTarget)
+      return task && task.important ? task : null
+    },
+    { label: '右键添加到重要', timeout: 20000 },
+  )
+  step('右键添加到「重要」', `important=${addedImportant.important}`)
+
+  // 选择日期
+  await openRowMenu(menuTarget)
+  await clickMenuItem('选择日期')
+  await waitFor(async () => q(`!!document.querySelector('.context-menu__date')`), { label: '菜单内日期输入框' })
+  await q(`${SET_VALUE}('.context-menu__date', '2026-12-30')`)
+  const pickedDate = await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === menuTarget)
+      return task && task.due === '2026-12-30' ? task : null
+    },
+    { label: '右键选择日期', timeout: 20000 },
+  )
+  step('右键选择日期', `due=${pickedDate.due}`)
+
+  // 移动到列表（点击展开二级菜单，避免依赖指针位置）
+  await openRowMenu(menuTarget)
+  await clickMenuItem('移动到列表')
+  await waitFor(async () => q(`document.querySelectorAll('.context-menu__submenu .context-menu__item').length > 0`), {
+    label: '移动二级菜单展开',
+    timeout: 10000,
+  })
+  await q(`[...document.querySelectorAll('.context-menu__submenu .context-menu__item')].find(b => b.textContent.trim() === '任务').click()`)
+  const moved = await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === menuTarget)
+      return task && task.folder === 'INBOX' ? task : null
+    },
+    { label: '移动到收件箱', timeout: 40000 },
+  )
+  step('右键移动到列表', `${moved.folder} uid=${moved.uid}`)
+
+  // 移回工作列表，恢复用例数据（任务已不在当前视图，需切到收件箱）
+  await clickNav('任务')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '任务'`), { label: '进入任务视图' })
+  await openRowMenu(menuTarget)
+  await clickMenuItem('移动到列表')
+  await waitFor(async () => q(`document.querySelectorAll('.context-menu__submenu .context-menu__item').length > 0`), {
+    label: '移动子菜单展开',
+  })
+  await q(`[...document.querySelectorAll('.context-menu__submenu .context-menu__item')].find(b => b.textContent.trim() === '工作').click()`)
+  await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === menuTarget)
+      return task && task.folder === 'Todo-工作' ? task : null
+    },
+    { label: '移回工作列表', timeout: 40000 },
+  )
+
+  // 删除任务
+  await clickList('工作')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '工作'`), { label: '回到工作列表' })
+  await openRowMenu(menuTarget)
+  await clickMenuItem('删除任务')
+  await waitFor(async () => !(await getState()).tasks.some((task) => task.title === menuTarget), {
+    label: '右键删除任务',
+    timeout: 40000,
+  })
+  step('右键删除任务')
+
+  // 视觉参数：搜索框留白、激活底色、任务行距、对勾线宽、占位符
+  const visuals = JSON.parse(
+    await q(`(() => {
+      const side = document.querySelector('.sidebar').getBoundingClientRect()
+      const search = document.querySelector('.sidebar__search')
+      const searchBox = search.getBoundingClientRect()
+      const nav = document.querySelector('.sidebar__nav').getBoundingClientRect()
+      const active = [...document.querySelectorAll('.sidebar .nav-item')].find(b => b.className.split(/\\s+/).includes('nav-item--active'))
+      const rows = [...document.querySelectorAll('.task-row')]
+      const list = document.querySelector('.task-list')
+      const check = document.querySelector('.task-row__check svg')
+      const gap = rows.length >= 2 ? Math.round(rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().bottom) : null
+      return JSON.stringify({
+        searchTop: Math.round(searchBox.top - side.top),
+        searchBottom: Math.round(nav.top - searchBox.bottom),
+        activeBg: active ? getComputedStyle(active).backgroundColor : null,
+        rowGap: list ? getComputedStyle(list).rowGap : null,
+        measuredGap: gap,
+        checkStroke: check ? getComputedStyle(check).strokeWidth : null,
+        placeholder: document.querySelector('.quick-add__input')?.placeholder ?? null,
+      })
+    })()`),
+  )
+  if (visuals.searchTop !== 8 || visuals.searchBottom !== 12) {
+    throw new Error(`搜索框留白不符：${visuals.searchTop}/${visuals.searchBottom}`)
+  }
+  if (visuals.activeBg !== 'rgba(0, 0, 0, 0.06)') throw new Error(`激活底色不符：${visuals.activeBg}`)
+  if (visuals.rowGap !== '3px') throw new Error(`任务行距不符：${visuals.rowGap}`)
+  if (visuals.checkStroke !== '2.4px') throw new Error(`对勾线宽不符：${visuals.checkStroke}`)
+  if (visuals.placeholder !== '添加任务') throw new Error(`占位符不符：${visuals.placeholder}`)
+  step('视觉参数', `留白 ${visuals.searchTop}/${visuals.searchBottom}，激活 ${visuals.activeBg}，行距 ${visuals.rowGap}，勾 ${visuals.checkStroke}`)
+
+  // 日期按钮：真实点击应直接弹面板，且锚在输入框位置（不是窗口左上角）
+  await q(`(() => {
+    window.__picker = 'not-called'
+    window.__rect = null
+    const orig = HTMLInputElement.prototype.showPicker
+    HTMLInputElement.prototype.showPicker = function () {
+      const box = this.getBoundingClientRect()
+      window.__rect = { x: Math.round(box.left), y: Math.round(box.top) }
+      try {
+        const result = orig.call(this)
+        window.__picker = 'ok'
+        return result
+      } catch (error) {
+        window.__picker = 'throw:' + error.name
+        throw error
+      }
+    }
+  })()`)
+  const calendarButton = JSON.parse(
+    await q(`(() => {
+      const button = document.querySelector('.quick-add button[title="设置截止日期"]')
+      if (!button) return 'null'
+      const box = button.getBoundingClientRect()
+      return JSON.stringify({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
+    })()`),
+  )
+  if (calendarButton !== null) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: calendarButton.x, y: calendarButton.y, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: calendarButton.x, y: calendarButton.y, button: 'left', clickCount: 1 })
+    const picker = await waitFor(
+      async () => {
+        const state = await q(`JSON.stringify({ result: window.__picker, rect: window.__rect })`)
+        const parsed = JSON.parse(state)
+        return parsed.result !== 'not-called' ? parsed : null
+      },
+      { label: '日期面板被调用', timeout: 15000 },
+    )
+    if (picker.result !== 'ok') throw new Error(`showPicker 未成功：${picker.result}`)
+    if (!picker.rect || picker.rect.x <= 0 || picker.rect.y <= 0) {
+      throw new Error(`面板锚点异常：${JSON.stringify(picker.rect)}`)
+    }
+    step('日期按钮直接弹面板', `showPicker=${picker.result}，锚点 ${picker.rect.x},${picker.rect.y}`)
+
+    // 关掉原生面板并收起日期输入框
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode: 27, key: 'Escape' })
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: 27, key: 'Escape' })
+    await q(`document.querySelector('.quick-add__input')?.focus()`)
+    await q(`document.querySelector('.quick-add__input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await waitFor(async () => !(await q(`!!document.querySelector('.quick-add__date')`)), { label: '收起日期输入框', timeout: 10000 })
+  }
+
+  // 清空日期后应收回输入框，只留日历按钮
+  await q(`document.querySelector('.quick-add button[title="设置截止日期"]').click()`)
+  await waitFor(async () => q(`!!document.querySelector('.quick-add__date')`), { label: '日期输入框展开' })
+  await q(`${SET_VALUE}('.quick-add__date', '2026-12-15')`)
+  await waitFor(async () => (await q(`document.querySelector('.quick-add__date')?.value ?? null`)) === '2026-12-15', {
+    label: '日期写入输入框',
+  })
+  await q(`${SET_VALUE}('.quick-add__date', '')`)
+  await waitFor(async () => !(await q(`!!document.querySelector('.quick-add__date')`)), { label: '清空后收回输入框' })
+  const calendarBack = await q(`!!document.querySelector('.quick-add button[title="设置截止日期"]')`)
+  if (!calendarBack) throw new Error('清空日期后日历按钮没回来')
+  step('清空日期后收回输入框')
+
   // 抽屉默认宽度
   await q(`(() => { const row = document.querySelector('.task-row'); if (row) row.click() })()`)
   await waitFor(async () => q(`!!document.querySelector('.drawer')`), { label: '抽屉打开' })
@@ -473,9 +758,63 @@ try {
     },
     { label: '抽屉默认宽度 280', timeout: 5000 },
   )
+  const titleSpacing = JSON.parse(
+    await q(`(() => {
+      const title = document.querySelector('.detail__title')
+      const prev = title.previousElementSibling
+      const next = title.nextElementSibling
+      const box = title.getBoundingClientRect()
+      return JSON.stringify({
+        above: Math.round(box.top - prev.getBoundingClientRect().bottom),
+        below: Math.round(next.getBoundingClientRect().top - box.bottom),
+      })
+    })()`),
+  )
+  if (titleSpacing.above !== 20 || titleSpacing.below !== 20) {
+    throw new Error(`详情标题留白不符：上 ${titleSpacing.above} 下 ${titleSpacing.below}`)
+  }
   await q(`document.querySelector('.drawer-scrim')?.click()`)
   await waitFor(async () => !(await q(`!!document.querySelector('.drawer')`)), { label: '关闭抽屉' })
+  step('详情标题上下留白', `${titleSpacing.above} / ${titleSpacing.below}`)
   step('抽屉默认宽度', String(drawerWidth))
+
+  // 已完成按钮与完成项之间留有间隙（切到用例自己的列表，避免动到用户任务）
+  await clickList('工作')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '工作'`), { label: '进入工作列表' })
+  const completedTarget = await q(`document.querySelector('.task-row__title')?.textContent ?? null`)
+  await q(`document.querySelector('.task-row__check')?.click()`)
+  await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === completedTarget)
+      return task && task.done ? true : null
+    },
+    { label: '任务标记完成', timeout: 30000 },
+  )
+  // 已完成区默认为收起，展开后再量间距
+  await q(`(() => { const t = document.querySelector('.completed__toggle'); if (t && t.textContent.trim() !== '收起') t.click() })()`)
+  await waitFor(async () => q(`document.querySelectorAll('.completed .task-row').length > 0`), { label: '已完成区展开', timeout: 15000 })
+  const completedSpacing = await waitFor(
+    async () => {
+      const metrics = await q(`(() => {
+        const toggle = document.querySelector('.completed__toggle')
+        const row = document.querySelector('.completed .task-row')
+        if (!toggle || !row) return null
+        return String(Math.round(row.getBoundingClientRect().top - toggle.getBoundingClientRect().bottom))
+      })()`)
+      return metrics === '6' ? metrics : null
+    },
+    { label: '已完成区间距', timeout: 15000 },
+  )
+  step('已完成按钮与完成项间距', `${completedSpacing}px`)
+
+  await q(`document.querySelector('.completed .task-row__check')?.click() ?? null`)
+  await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === completedTarget)
+      return task && !task.done ? true : null
+    },
+    { label: '恢复未完成', timeout: 30000 },
+  )
   const dividerShown = await q(`!!document.querySelector('.sidebar__divider')`)
   if (!dividerShown) throw new Error('有列表时缺少分隔线')
   const sectionTitleGone = await q(`!document.querySelector('.sidebar__section-title')`)
@@ -558,10 +897,38 @@ try {
   })
   step('删除列表 → 邮箱文件夹一并移除')
 
-  const dividerGone = await waitFor(async () => !(await q(`!!document.querySelector('.sidebar__divider')`)), { label: '无列表时分隔线消失' })
+  // 分隔线跟随列表数：有列表才画线，不假设邮箱为空（用户可能自己建了列表）
+  const remainingLists = (await getState()).lists.length
+  const dividerNow = await waitFor(
+    async () => {
+      const shown = await q(`!!document.querySelector('.sidebar__divider')`)
+      return shown === remainingLists > 0 ? shown : null
+    },
+    { label: '分隔线与列表数量一致', timeout: 15000 },
+  ).catch(() => null)
+  if (dividerNow === null) throw new Error(`分隔线状态与列表数不符：剩余 ${remainingLists}`)
   const hintGone = !(await q(`!!document.querySelector('.sidebar__hint')`))
-  if (!hintGone) throw new Error('无列表时仍显示提示文字')
-  step('无列表时不显示分隔线与提示', `divider=${!dividerGone} hint=${!hintGone}`)
+  if (!hintGone) throw new Error('空列表提示本应移除')
+  step('分隔线随列表数显示', `剩余列表 ${remainingLists}，分隔线 ${remainingLists > 0}`)
+
+  // 没有可移动的列表时，「移动到列表」应当置灰
+  await clickNav('任务')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '任务'`), { label: '进入任务视图' })
+  const inboxTask = await q(`document.querySelector('.task-row__title')?.textContent ?? null`)
+  await openRowMenu(inboxTask)
+  const otherLists = (await getState()).lists.length
+  const moveState = JSON.parse(
+    await q(`(() => {
+      const item = [...document.querySelectorAll('.context-menu__item')].find(b => b.textContent.includes('移动到列表'))
+      return JSON.stringify({ disabled: item ? item.disabled : null })
+    })()`),
+  )
+  if (moveState.disabled !== (otherLists === 0)) {
+    throw new Error(`置灰状态与可移动目标数不符：${JSON.stringify({ moveState, otherLists })}`)
+  }
+  await q(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`)
+  await waitFor(async () => !(await q(`!!document.querySelector('.context-menu')`)), { label: '关闭菜单' })
+  step('移动到列表置灰跟随目标数', `可移动列表 ${otherLists}，disabled=${moveState.disabled}`)
 
   // 布局：左右两栏可拖拽调宽，双击恢复默认
   const widthOf = (selector) =>

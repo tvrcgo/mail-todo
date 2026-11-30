@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildMessage, decodeMimeWords, groupByTaskId, normalizeDue, parseHeaders, parseTask } from '../../electron/mail/mapping'
+import { buildMessage, decodeMimeWords, groupByTaskId, normalizeDue, parseHeaders, parseTask, staleCopies } from '../../electron/mail/mapping'
 import type { Task } from '../../shared/types'
 
 function row(folder: string, uid: number, headers: string, flags: string[] = []) {
@@ -165,5 +165,36 @@ describe('decodeMimeWords', () => {
 
   it('混合明文与编码段', () => {
     expect(decodeMimeWords('Re: =?UTF-8?Q?=E4=BC=9A?= ok')).toBe('Re: 会 ok')
+  })
+})
+describe('staleCopies', () => {
+  const make = (id: string, rev: number, uid: number): Task => ({
+    id,
+    rev,
+    uid,
+    folder: 'INBOX',
+    title: '任务',
+    notes: '',
+    done: false,
+    important: false,
+    due: null,
+    createdAt: '2026-11-26T10:00:00.000Z',
+    messageId: '',
+    extraHeaders: {},
+  })
+
+  it('同 Id 只保留 Rev 最大者，其余判为副本', () => {
+    const tasks = [make('a', 1, 10), make('a', 3, 30), make('a', 2, 20)]
+    const stale = staleCopies(tasks)
+    expect(stale.map((task) => task.uid).sort()).toEqual([10, 20])
+  })
+
+  it('没有重复时返回空', () => {
+    expect(staleCopies([make('a', 1, 10), make('b', 1, 11)])).toEqual([])
+  })
+
+  it('同 Rev 并列时只留一条', () => {
+    const stale = staleCopies([make('a', 2, 10), make('a', 2, 20)])
+    expect(stale).toHaveLength(1)
   })
 })
