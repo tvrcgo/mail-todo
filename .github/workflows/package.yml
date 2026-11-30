@@ -42,10 +42,9 @@ jobs:
       - run: npm run dist:win
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
-          path: release/*.exe
+          path: release/*-setup.exe
+          archive: false
           if-no-files-found: error
-          compression-level: 0
           retention-days: 14
 
   build-mac:
@@ -74,12 +73,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run dist:mac
-      - uses: actions/upload-artifact@v7
+      - name: 上传 arm64 安装包
+        uses: actions/upload-artifact@v7
         with:
-          name: mac
-          path: release/*.dmg
+          path: release/*-arm64.dmg
+          archive: false
           if-no-files-found: error
-          compression-level: 0
+          retention-days: 14
+      - name: 上传 x64 安装包
+        uses: actions/upload-artifact@v7
+        with:
+          path: release/*-x64.dmg
+          archive: false
+          if-no-files-found: error
           retention-days: 14
 
   release:
