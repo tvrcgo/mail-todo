@@ -66,5 +66,5 @@ tests/     unit（vitest）与 e2e（通过 CDP 附加到运行中的实例）
 - 新增字段一律用新的 `X-Todo-*` 头，读取端对未知头原样保留并回写，保证版本前后兼容。
 - 内容型文案（错误提示、占位符）集中在组件或常量里，不在逻辑中间硬编码。
 - 凭证只允许通过 `safeStorage` 加密落盘；日志与错误信息不得包含邮箱内容。
-- 安装包只由 GitHub Actions 产出：`dev` 推送出 artifact，`master` 手动触发出预发布；版本号 `major.yyMM.build_id`，dev 包 major 固定为 0，发布包取项目版本的 major。
+- 安装包只由 GitHub Actions 产出：`dev` 推送出 artifact，`master` 手动触发出预发布；Windows 出 NSIS 安装包，macOS 出 arm64 与 x64 两个 dmg；版本号 `major.yyMM.build_id`（`yyMM` 按东八区），dev 包 major 固定为 0，发布包取项目版本的 major。
 - 产物不签名不公证，只在 mac 配置里做 ad-hoc 签名；接真实证书时只改该配置，不扩散到流水线逻辑。
