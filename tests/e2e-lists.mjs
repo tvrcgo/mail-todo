@@ -67,6 +67,7 @@ const FIXTURE_TITLES = [
   '普通新建的',
   '重命名要保留的任务',
   '改名后新增的任务',
+  '拖拽用任务',
 ]
 
 async function deleteFixtures() {
@@ -108,6 +109,62 @@ const clickMenuItem = async (text) => {
   })()`)
   if (!clicked) throw new Error(`菜单里找不到：${text}`)
 }
+
+// 拖拽用合成 DragEvent 驱动真实 handler；落点坐标只有「离开侧栏」用例需要
+const navItemExpr = (scope, text) =>
+  `[...document.querySelectorAll('.sidebar__${scope} .nav-item')].find(b => b.textContent.trim().includes(${JSON.stringify(text)}))`
+
+async function startDrag(title) {
+  const info = JSON.parse(
+    await q(`(() => {
+      const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes(${JSON.stringify(title)}))
+      if (!row) return JSON.stringify({ found: false })
+      const transfer = new DataTransfer()
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+      return JSON.stringify({ found: true, data: transfer.getData('text/plain'), types: [...transfer.types] })
+    })()`),
+  )
+  if (!info.found) throw new Error(`找不到任务行：${title}`)
+  await waitFor(async () => q(`!!document.querySelector('.task-row--dragging')`), { label: '行进入拖拽态', timeout: 5000 })
+  return info
+}
+
+async function hoverDrop(scope, text) {
+  const info = JSON.parse(
+    await q(`(() => {
+      const item = ${navItemExpr(scope, text)}
+      if (!item) return JSON.stringify({ found: false })
+      const event = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() })
+      item.dispatchEvent(event)
+      return JSON.stringify({ found: true, prevented: event.defaultPrevented })
+    })()`),
+  )
+  if (!info.found) throw new Error(`侧栏找不到：${text}`)
+  return info
+}
+
+async function dropOn(scope, text) {
+  const info = JSON.parse(
+    await q(`(() => {
+      const item = ${navItemExpr(scope, text)}
+      if (!item) return JSON.stringify({ found: false })
+      const event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() })
+      item.dispatchEvent(event)
+      return JSON.stringify({ found: true, prevented: event.defaultPrevented })
+    })()`),
+  )
+  if (!info.found) throw new Error(`侧栏找不到：${text}`)
+  return info
+}
+
+async function endDrag(title) {
+  await q(`(() => {
+    const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes(${JSON.stringify(title)}))
+    row?.dispatchEvent(new DragEvent('dragend', { bubbles: true }))
+  })()`)
+}
+
+const highlightCount = () => q(`document.querySelectorAll('.nav-item--drop').length`)
 
 async function setSearch(text) {
   await q(`(() => { const el = document.querySelector('.sidebar__search input'); el.focus(); el.select() })()`)
@@ -651,6 +708,121 @@ try {
   })
   step('右键删除任务')
 
+  // 拖拽移动：工作列表 → 收件箱「任务」
+  await addTask('拖拽用任务', null)
+  const dragTask = await waitFor(
+    async () => (await getState()).tasks.find((task) => task.title === '拖拽用任务' && task.folder === 'Todo-工作') ?? null,
+    { label: '创建拖拽用例任务', timeout: 30000 },
+  )
+  const started = await startDrag('拖拽用任务')
+  if (started.data !== dragTask.id) throw new Error(`拖拽载荷不是任务 id：${started.data}`)
+  if (!started.types.includes('text/plain')) throw new Error(`拖拽载荷类型缺失：${started.types}`)
+
+  const inboxHover = await hoverDrop('nav', '任务')
+  if (!inboxHover.prevented) throw new Error('收件箱没有接受 dragover')
+  await waitFor(async () => (await highlightCount()) === 1, { label: '收件箱落点高亮' })
+
+  const sourceHover = await hoverDrop('lists', '工作')
+  if (sourceHover.prevented) throw new Error('源列表错误地接受了投放')
+  await waitFor(async () => (await highlightCount()) === 0, { label: '源列表不高亮' })
+
+  const importantHover = await hoverDrop('nav', '重要')
+  if (importantHover.prevented) throw new Error('「重要」错误地接受了投放')
+
+  await hoverDrop('nav', '任务')
+  await waitFor(async () => (await highlightCount()) === 1, { label: '再次高亮收件箱' })
+  await q(`(() => {
+    const side = document.querySelector('.sidebar')
+    const box = side.getBoundingClientRect()
+    side.dispatchEvent(new DragEvent('dragleave', { bubbles: true, clientX: Math.round(box.right + 40), clientY: 200, dataTransfer: new DataTransfer() }))
+  })()`)
+  await waitFor(async () => (await highlightCount()) === 0, { label: '离开侧栏清高亮' })
+
+  await hoverDrop('nav', '任务')
+  await waitFor(async () => (await highlightCount()) === 1, { label: '落下前高亮收件箱' })
+  const dropped = await dropOn('nav', '任务')
+  if (!dropped.prevented) throw new Error('drop 没有被接受')
+  await endDrag('拖拽用任务')
+  const dragMoved = await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === '拖拽用任务')
+      return task && task.folder === 'INBOX' ? task : null
+    },
+    { label: '拖拽移动到收件箱', timeout: 40000 },
+  )
+  if ((await highlightCount()) !== 0) throw new Error('落下后仍残留高亮')
+  if (await q(`!!document.querySelector('.task-row--dragging')`)) throw new Error('落下后仍残留拖拽态')
+  step('拖拽到收件箱', `${dragMoved.folder} uid=${dragMoved.uid}`)
+
+  // 取消拖动：只 dragstart + dragend，任务不动且不留状态
+  await clickNav('任务')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '任务'`), { label: '进入任务视图' })
+  await startDrag('拖拽用任务')
+  await endDrag('拖拽用任务')
+  await waitFor(async () => !(await q(`!!document.querySelector('.task-row--dragging')`)), { label: '取消后清拖拽态' })
+  const afterCancel = (await getState()).tasks.find((item) => item.title === '拖拽用任务')
+  if (!afterCancel || afterCancel.folder !== dragMoved.folder) throw new Error('取消拖动后任务位置变化')
+  step('拖动取消不留状态', afterCancel.folder)
+
+  // 搜索态的行可拖
+  await setSearch('拖拽用任务')
+  await waitFor(async () => (await q(`document.querySelectorAll('.task-row').length`)) === 1, { label: '搜索结果行' })
+  if (!(await q(`document.querySelector('.task-row').draggable === true`))) throw new Error('搜索结果行不可拖')
+  await setSearch('')
+  step('搜索态任务行可拖')
+
+  // 「今天」是标签视图，其中的行不可拖
+  await q(`window.todo.updateTask({ taskId: ${JSON.stringify(dragTask.id)}, patch: { due: '${today}' } })`)
+  await clickNav('今天')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '今天'`), { label: '进入今天视图' })
+  const todayDraggable = await q(`(() => {
+    const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes('拖拽用任务'))
+    return row ? row.draggable : null
+  })()`)
+  if (todayDraggable !== false) throw new Error(`「今天」视图任务行不应可拖：${todayDraggable}`)
+  step('「今天」视图任务行不可拖')
+
+  // 已完成区可拖
+  await clickNav('任务')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '任务'`), { label: '回到任务视图' })
+  await q(`(() => {
+    const row = [...document.querySelectorAll('.task-row')].find(r => r.textContent.includes('拖拽用任务'))
+    row?.querySelector('.task-row__check').click()
+  })()`)
+  await waitFor(
+    async () => {
+      const task = (await getState()).tasks.find((item) => item.title === '拖拽用任务')
+      return task && task.done ? true : null
+    },
+    { label: '标记完成', timeout: 30000 },
+  )
+  await q(`(() => { const t = document.querySelector('.completed__toggle'); if (t && t.textContent.trim() !== '收起') t.click() })()`)
+  await waitFor(async () => q(`!!document.querySelector('.completed .task-row')`), { label: '已完成区展开' })
+  if (!(await q(`document.querySelector('.completed .task-row').draggable === true`))) throw new Error('已完成行不可拖')
+  await startDrag('拖拽用任务')
+  await endDrag('拖拽用任务')
+  await waitFor(async () => (await highlightCount()) === 0, { label: '已完成行拖拽收尾' })
+  step('已完成任务行可拖')
+
+  // 抽屉遮罩挡住任务行，无法从行上拖起
+  await q(`document.querySelector('.completed .task-row')?.click()`)
+  await waitFor(async () => q(`!!document.querySelector('.drawer')`), { label: '打开抽屉' })
+  const covered = await q(`(() => {
+    const row = document.querySelector('.completed .task-row')
+    if (!row) return 'no-row'
+    const box = row.getBoundingClientRect()
+    const hit = document.elementFromPoint(Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2))
+    return hit ? hit.className : 'none'
+  })()`)
+  if (!String(covered).includes('drawer')) throw new Error(`任务行没有被抽屉遮住：${covered}`)
+  await q(`document.querySelector('.drawer-scrim')?.click()`)
+  await waitFor(async () => !(await q(`!!document.querySelector('.drawer')`)), { label: '关闭抽屉' })
+  step('抽屉开启时任务行不可拖', String(covered).slice(0, 30))
+
+  // 回到工作列表，保持后续用例的视图前提
+  await clickList('工作')
+  await waitFor(async () => q(`document.querySelector('.list-pane__title')?.textContent === '工作'`), { label: '回到工作列表' })
+
   // 视觉参数：搜索框留白、激活底色、任务行距、对勾线宽、占位符
   const visuals = JSON.parse(
     await q(`(() => {
@@ -902,14 +1074,14 @@ try {
   const dividerNow = await waitFor(
     async () => {
       const shown = await q(`!!document.querySelector('.sidebar__divider')`)
-      return shown === remainingLists > 0 ? shown : null
+      return shown === remainingLists > 0 ? { shown } : null
     },
     { label: '分隔线与列表数量一致', timeout: 15000 },
   ).catch(() => null)
   if (dividerNow === null) throw new Error(`分隔线状态与列表数不符：剩余 ${remainingLists}`)
   const hintGone = !(await q(`!!document.querySelector('.sidebar__hint')`))
   if (!hintGone) throw new Error('空列表提示本应移除')
-  step('分隔线随列表数显示', `剩余列表 ${remainingLists}，分隔线 ${remainingLists > 0}`)
+  step('分隔线随列表数显示', `剩余列表 ${remainingLists}，分隔线 ${dividerNow.shown}`)
 
   // 没有可移动的列表时，「移动到列表」应当置灰
   await clickNav('任务')
