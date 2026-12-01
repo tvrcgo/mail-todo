@@ -194,6 +194,11 @@ select {
   background: rgba(0, 0, 0, 0.06);
 }
 
+.nav-item--drop {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .nav-item__icon {
   display: grid;
   place-items: center;
@@ -452,6 +457,10 @@ body.is-resizing {
 .task-row--selected {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.task-row--dragging {
+  opacity: 0.5;
 }
 
 .task-row__check {

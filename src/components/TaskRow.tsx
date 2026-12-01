@@ -6,25 +6,44 @@ interface Props {
   task: Task
   today: string
   selected: boolean
+  draggable: boolean
+  dragging: boolean
   onSelect: () => void
   onToggleDone: () => void
   onToggleImportant: () => void
   onContextMenu: (event: React.MouseEvent) => void
+  onDragStart: () => void
+  onDragEnd: () => void
 }
 
 export function TaskRow({
   task,
   today,
   selected,
+  draggable,
+  dragging,
   onSelect,
   onToggleDone,
   onToggleImportant,
   onContextMenu,
+  onDragStart,
+  onDragEnd,
 }: Props) {
   const overdue = isOverdue(task, today)
 
   return (
-    <li className={`task-row ${selected ? 'task-row--selected' : ''}`} onClick={onSelect} onContextMenu={onContextMenu}>
+    <li
+      className={`task-row ${selected ? 'task-row--selected' : ''} ${dragging ? 'task-row--dragging' : ''}`}
+      draggable={draggable}
+      onClick={onSelect}
+      onContextMenu={onContextMenu}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', task.id)
+        onDragStart()
+      }}
+      onDragEnd={onDragEnd}
+    >
       <button
         className={`task-row__check ${task.done ? 'task-row__check--done' : ''}`}
         title={task.done ? '标为未完成' : '标为完成'}

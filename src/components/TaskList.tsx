@@ -10,6 +10,8 @@ interface Props {
   today: string
   query: string
   selectedId: string | null
+  draggingId: string | null
+  draggable: boolean
 
   quickAdd: React.ReactNode
   canManageList: boolean
@@ -18,6 +20,8 @@ interface Props {
   onToggleDone: (task: Task) => void
   onToggleImportant: (task: Task) => void
   onContextMenu: (task: Task, event: React.MouseEvent) => void
+  onDragStart: (task: Task) => void
+  onDragEnd: () => void
   onRenameList: () => void
   onDeleteList: () => void
 }
@@ -29,6 +33,8 @@ export function TaskList({
   today,
   query,
   selectedId,
+  draggingId,
+  draggable,
 
   quickAdd,
   canManageList,
@@ -37,6 +43,8 @@ export function TaskList({
   onToggleDone,
   onToggleImportant,
   onContextMenu,
+  onDragStart,
+  onDragEnd,
   onRenameList,
   onDeleteList,
 }: Props) {
@@ -107,6 +115,8 @@ export function TaskList({
                 task={task}
                 today={today}
                 selected={task.id === selectedId}
+                draggable={draggable}
+                dragging={task.id === draggingId}
                 onSelect={() => onSelect(task)}
                 onToggleDone={() => onToggleDone(task)}
                 onToggleImportant={() => onToggleImportant(task)}
@@ -114,6 +124,8 @@ export function TaskList({
                   event.preventDefault()
                   onContextMenu(task, event)
                 }}
+                onDragStart={() => onDragStart(task)}
+                onDragEnd={onDragEnd}
               />
             ))}
           </ul>
@@ -132,6 +144,8 @@ export function TaskList({
                     task={task}
                     today={today}
                     selected={task.id === selectedId}
+                    draggable={draggable}
+                    dragging={task.id === draggingId}
                     onSelect={() => onSelect(task)}
                     onToggleDone={() => onToggleDone(task)}
                     onToggleImportant={() => onToggleImportant(task)}
@@ -139,6 +153,8 @@ export function TaskList({
                       event.preventDefault()
                       onContextMenu(task, event)
                     }}
+                    onDragStart={() => onDragStart(task)}
+                    onDragEnd={onDragEnd}
                   />
                 ))}
               </ul>

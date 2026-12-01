@@ -18,6 +18,7 @@ export default function App() {
   const { state, ready, error, act } = useMailbox()
   const [view, setView] = useState<ViewId>('today')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -33,6 +34,8 @@ export default function App() {
   const tasks = state.tasks
 
   const selectedTask = tasks.find((task) => task.id === selectedId) ?? null
+  // 拖动中被外部同步删掉时这里自然变成 null，落点随之失效
+  const draggingTask = tasks.find((task) => task.id === draggingId) ?? null
 
   useEffect(() => {
     if (selectedId && !selectedTask) setSelectedId(null)
@@ -48,6 +51,8 @@ export default function App() {
   }, [selectedId])
 
   const searching = query.trim().length > 0
+  // 「今天」「重要」是标签视图，里面的任务行不参与拖拽
+  const rowsDraggable = searching || (view !== 'today' && view !== 'important')
   const visible = useMemo(
     () => (searching ? searchTasks(tasks, query) : tasksForView(tasks, view, today)),
     [tasks, view, today, query, searching],
@@ -109,6 +114,12 @@ export default function App() {
     void act(window.todo.updateTask({ taskId: task.id, patch }))
   }
 
+  const dropTask = (listPath: string) => {
+    const task = draggingTask
+    setDraggingId(null)
+    if (task) void act(window.todo.moveTask({ taskId: task.id, listPath }))
+  }
+
   if (!ready) {
     return <div className="splash">正在启动…</div>
   }
@@ -141,6 +152,7 @@ export default function App() {
         lists={lists}
         counts={counts}
         query={query}
+        dragFolder={draggingTask?.folder ?? null}
         onQueryChange={setQuery}
         onSelect={(next) => {
           setView(next)
@@ -149,6 +161,7 @@ export default function App() {
         }}
         onOpenSettings={() => setShowSettings(true)}
         onCreateList={() => setCreatingList(true)}
+        onDropTask={dropTask}
       />
 
       <div
@@ -174,11 +187,15 @@ export default function App() {
           completed={visible.completed}
           today={today}
           selectedId={selectedId}
+          draggingId={draggingId}
+          draggable={rowsDraggable}
           query={query}
           onSelect={(task) => setSelectedId(task.id)}
           onToggleDone={toggleDone}
           onToggleImportant={toggleImportant}
           onContextMenu={(task, event) => setMenu({ task, x: event.clientX, y: event.clientY })}
+          onDragStart={(task) => setDraggingId(task.id)}
+          onDragEnd={() => setDraggingId(null)}
           canManageList={currentListPath !== null && currentListPath !== inboxPath}
           onRenameList={() => setRenamingList(true)}
           onDeleteList={() => setDeletingList(true)}
