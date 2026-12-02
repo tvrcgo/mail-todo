@@ -98,6 +98,11 @@ select {
   color: var(--text-soft);
 }
 
+/* macOS 原生红绿灯占据左上角，标题栏内容需让位 */
+.titlebar--mac {
+  padding-left: 80px;
+}
+
 .sidebar {
   width: var(--sidebar-w);
   flex: 0 0 var(--sidebar-w);

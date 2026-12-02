@@ -48,7 +48,7 @@ tests/     unit（vitest）与 e2e（通过 CDP 附加到运行中的实例）
 
 ## 界面约定
 
-- 不使用系统菜单栏与系统标题栏：窗口为 `titleBarStyle: hidden` + `titleBarOverlay`，顶部 40px 由渲染层 `.titlebar` 提供「图标 + 应用名」与拖拽区，`app` 用 padding 让位。
+- 不使用系统菜单栏与系统标题栏：窗口为 `titleBarStyle: hidden`；Windows/Linux 用 `titleBarOverlay`，macOS 保留原生红绿灯并让标题栏内容避开。顶部 40px 由渲染层 `.titlebar` 提供「图标 + 应用名」与拖拽区，`app` 用 padding 让位。
 - 标题栏与左侧栏同色（`--titlebar`），视觉上连成一整块；侧栏不显示品牌与账号信息，邮箱信息只在设置里呈现。
 - 侧栏自上而下是：搜索框、导航、列表；列表的新建/重命名/删除走任务区右上角的 `⋯` 菜单。
 - 搜索是跨列表的全局检索，命中时任务区标题显示「搜索」，清空后回到原视图。

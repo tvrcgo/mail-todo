@@ -6,6 +6,7 @@ import type { MailboxState, Result, Settings, Task } from '../shared/types'
 const invoke = <T>(channel: string, payload?: unknown): Promise<Result<T>> => ipcRenderer.invoke(channel, payload)
 
 export interface TodoApi {
+  platform: NodeJS.Platform
   getState(): Promise<MailboxState>
   getSettings(): Promise<Result<Settings>>
   saveSettings(input: Partial<Settings>): Promise<Result<Settings>>
@@ -34,6 +35,7 @@ export interface TodoApi {
 }
 
 const api: TodoApi = {
+  platform: process.platform,
   getState: () => ipcRenderer.invoke(IPC.state),
   getSettings: () => invoke<Settings>(IPC.settings),
   saveSettings: (input) => invoke<Settings>(IPC.saveSettings, input),

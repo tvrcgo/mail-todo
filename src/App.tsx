@@ -16,6 +16,7 @@ import { searchTasks, startOfToday, tasksForView, viewTitle } from './lib/views'
 
 export default function App() {
   const { state, ready, error, act } = useMailbox()
+  const isMac = window.todo.platform === 'darwin'
   const [view, setView] = useState<ViewId>('today')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -142,7 +143,7 @@ export default function App() {
       className="app"
       style={{ '--sidebar-w': `${sidebar.width}px`, '--detail-w': `${detail.width}px` } as React.CSSProperties}
     >
-      <div className="titlebar">
+      <div className={isMac ? 'titlebar titlebar--mac' : 'titlebar'}>
         <img className="titlebar__icon" src={logo} alt="" />
         <span className="titlebar__title">Todo</span>
       </div>
